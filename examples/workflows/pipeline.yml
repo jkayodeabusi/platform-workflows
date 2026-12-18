@@ -1,0 +1,82 @@
+# Copy to a service repo as .github/workflows/pipeline.yml
+# Push/PR: CI + security + workflow lint in parallel, then notify.
+# Push to main: deploy dev -> staging -> prod (each Environment can require approval).
+name: pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    uses: jkayodeabusi/platform-workflows/.github/workflows/ci.yml@v1
+    with:
+      language: node
+      language-version: "22"
+      artifact-path: dist
+
+  security:
+    uses: jkayodeabusi/platform-workflows/.github/workflows/security.yml@v1
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    with:
+      codeql-languages: javascript-typescript
+      run-npm-audit: true
+    secrets:
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+
+  workflow-lint:
+    uses: jkayodeabusi/platform-workflows/.github/workflows/workflow-lint.yml@v1
+
+  deploy-dev:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [ci, security, workflow-lint]
+    uses: jkayodeabusi/platform-workflows/.github/workflows/deploy.yml@v1
+    with:
+      environment: dev
+      artifact-name: build
+      deploy-command: ./scripts/deploy.sh
+    secrets:
+      APP_SECRET: ${{ secrets.APP_SECRET }}
+
+  deploy-staging:
+    needs: deploy-dev
+    uses: jkayodeabusi/platform-workflows/.github/workflows/deploy.yml@v1
+    with:
+      environment: staging
+      artifact-name: build
+      deploy-command: ./scripts/deploy.sh
+    secrets:
+      APP_SECRET: ${{ secrets.APP_SECRET }}
+
+  deploy-prod:
+    needs: deploy-staging
+    uses: jkayodeabusi/platform-workflows/.github/workflows/deploy.yml@v1
+    with:
+      environment: prod
+      artifact-name: build
+      deploy-command: ./scripts/deploy.sh
+    secrets:
+      APP_SECRET: ${{ secrets.APP_SECRET }}
+
+  notify:
+    if: always()
+    needs: [ci, security, workflow-lint, deploy-prod]
+    uses: jkayodeabusi/platform-workflows/.github/workflows/observability.yml@v1
+    with:
+      title: pipeline
+      status: ${{ contains(needs.*.result, 'failure') && 'failure' || 'success' }}
+    secrets:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+      TEAMS_WEBHOOK_URL: ${{ secrets.TEAMS_WEBHOOK_URL }}

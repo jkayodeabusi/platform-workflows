@@ -1,0 +1,27 @@
+# Copy to a service repo as .github/workflows/release.yml
+# On every push to main release-please updates the release PR. Merging that
+# PR tags the version, writes the changelog, creates the GitHub release and
+# publishes the container image to GHCR.
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    uses: jkayodeabusi/platform-workflows/.github/workflows/release.yml@v1
+    permissions:
+      contents: write
+      pull-requests: write
+      packages: write
+      id-token: write
+      attestations: write
+    with:
+      release-type: node
+      publish-ghcr: true
+    secrets:
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
