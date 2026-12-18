@@ -1,7 +1,8 @@
 # Copy to a service repo as .github/workflows/release.yml
 # On every push to main release-please updates the release PR. Merging that
 # PR tags the version, writes the changelog, creates the GitHub release and
-# publishes the container image to GHCR.
+# pushes the container image to GHCR. security-artifact then scans, documents
+# (SBOM), signs, verifies and gates that exact image digest.
 name: release
 
 on:
@@ -19,9 +20,26 @@ jobs:
       pull-requests: write
       packages: write
       id-token: write
-      attestations: write
     with:
       release-type: node
       publish-ghcr: true
     secrets:
       NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  security-artifact:
+    needs: release
+    if: needs.release.outputs.release-created == 'true'
+    uses: jkayodeabusi/platform-workflows/.github/workflows/security-artifact.yml@v1
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+      id-token: write
+      attestations: write
+    with:
+      image: ${{ needs.release.outputs.image }}
+      image-digest: ${{ needs.release.outputs.image-digest }}
+      dockerfile: Dockerfile
+      sign: true
+      verify: true
+      gate-severity: CRITICAL

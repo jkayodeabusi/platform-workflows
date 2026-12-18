@@ -3,8 +3,9 @@
 # opens a release PR that bumps the version and writes CHANGELOG.md, and when
 # that PR is merged it tags the commit and creates the GitHub release.
 # Publish jobs then run only when a release was created.
-# Caller must grant: contents: write, pull-requests: write, packages: write,
-# id-token: write, attestations: write.
+# Image scanning, SBOM, signing and provenance run next in security-artifact.yml,
+# using the image and image-digest outputs below.
+# Caller must grant: contents: write, pull-requests: write, packages: write, id-token: write.
 name: release
 
 on:
@@ -50,6 +51,12 @@ on:
         value: ${{ jobs.release-please.outputs.tag_name }}
       version:
         value: ${{ jobs.release-please.outputs.version }}
+      image:
+        description: "ghcr.io/<owner>/<repo> (lowercase) when publish-ghcr is on"
+        value: ${{ jobs.container.outputs.image }}
+      image-digest:
+        description: "sha256 digest of the pushed image"
+        value: ${{ jobs.container.outputs.digest }}
 
 permissions:
   contents: read
@@ -114,9 +121,14 @@ jobs:
     permissions:
       contents: read
       packages: write
-      id-token: write
-      attestations: write
+    outputs:
+      image: ${{ steps.name.outputs.image }}
+      digest: ${{ steps.build.outputs.digest }}
     steps:
+      - id: name
+        env:
+          REPO: ${{ github.repository }}
+        run: echo "image=ghcr.io/${REPO,,}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -154,10 +166,3 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           sbom: true
           provenance: mode=max
-      - name: Attest build provenance (GHCR)
-        if: inputs.publish-ghcr
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-name: ghcr.io/${{ github.repository }}
-          subject-digest: ${{ steps.build.outputs.digest }}
-          push-to-registry: true

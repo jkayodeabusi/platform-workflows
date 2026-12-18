@@ -1,6 +1,8 @@
 # Reusable infrastructure provisioning with Terraform.
 # mode=plan  -> fmt, validate, plan; the plan is written to the job summary (use on pull_request).
 # mode=apply -> plan + apply inside a GitHub Environment, so a reviewer must approve (use on push to main).
+# mode=drift -> scheduled plan with -detailed-exitcode; fails when real resources differ from code
+#               (the drift-detection pipeline of the secure SDLC). Never applies.
 # Cloud login is OIDC only (no long-lived keys). Caller must grant: contents: read, id-token: write.
 name: terraform
 
@@ -8,7 +10,7 @@ on:
   workflow_call:
     inputs:
       mode:
-        description: "plan or apply"
+        description: "plan, apply or drift"
         type: string
         required: true
       working-directory:
@@ -114,13 +116,22 @@ jobs:
         run: |
           args=(-input=false -out=tfplan)
           if [ -n "$VAR_FILE" ]; then args+=(-var-file="$VAR_FILE"); fi
+          [ "${{ inputs.mode }}" = "drift" ] && args+=(-detailed-exitcode -lock=false)
+          set +e
           terraform plan "${args[@]}"
+          rc=$?
+          set -e
+          if [ "$rc" -eq 1 ]; then exit 1; fi
           {
             echo "### Terraform plan: ${{ inputs.environment }}"
             echo '```'
             terraform show -no-color tfplan | tail -c 60000
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ inputs.mode }}" = "drift" ] && [ "$rc" -eq 2 ]; then
+            echo "::error::Drift detected in ${{ inputs.environment }}: real resources differ from the code."
+            exit 1
+          fi
       - name: terraform apply
         if: inputs.mode == 'apply'
         run: terraform apply -input=false -auto-approve tfplan
