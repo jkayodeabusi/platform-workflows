@@ -13,7 +13,7 @@ jobs:
 | # | Category | File | Trigger in caller | What it does |
 |---|---|---|---|---|
 | 1 | CI | [`ci.yml`](.github/workflows/ci.yml) | push, pull_request | Lint, unit tests, build, upload build artifact |
-| 2 | Security (4 stages) | `security-*.yml`, see [Secure SDLC security workflows](#secure-sdlc-security-workflows) | by stage | Codebase, artifact, dynamic and runtime security testing |
+| 2 | Security (4 workflows) | `security-*.yml`, see [Four security workflows and groups](#four-security-workflows-and-groups) | by workflow | Codebase, artifact, dynamic and runtime security testing |
 | 3 | Observability | [`observability.yml`](.github/workflows/observability.yml) | last job, `if: always()` | Codecov coverage upload, Slack / Teams / email notification |
 | 4 | Data services | [`data-services.yml`](.github/workflows/data-services.yml) | workflow_dispatch, schedule | Database migration, seeding, cleanup, ETL in a gated Environment |
 | 5 | Maintenance | [`maintenance.yml`](.github/workflows/maintenance.yml) | schedule, pull_request | Stale issue/PR closing, PR labels, Dependabot auto-merge |
@@ -30,7 +30,7 @@ jobs:
 Builds and tests every change. Three jobs: **lint** and **test** run in parallel, then **build** runs and can upload the output as an artifact for `deploy.yml`. Node or Python is chosen with `language`. Each command (`install-command`, `lint-command`, `test-command`, `build-command`) is an input, so any stack fits. It never deploys.
 
 ### 2. Security
-Four workflows, one per secure-SDLC stage. See [Secure SDLC security workflows](#secure-sdlc-security-workflows) below.
+Four workflows, each a group of related pipelines. See [Four security workflows and groups](#four-security-workflows-and-groups) below.
 
 ### 3. Observability and visibility: `observability.yml`
 Runs as the last job (`if: always()`) and takes the pipeline result as `status`.
@@ -75,11 +75,11 @@ Runs **actionlint** (Docker image pinned by digest) on the caller's workflows. I
 
 ---
 
-## Secure SDLC security workflows
+## Four security workflows and groups
 
 The security pipelines are grouped into **four workflows by when they run**, since a workflow is called at one point in the pipeline. GitHub only loads workflows directly in `.github/workflows/` (no subfolders), so the four share the `security-` prefix.
 
-| Stage | Workflow | Runs | Caller permissions |
+| Group | Workflow | Runs | Caller permissions |
 |---|---|---|---|
 | 1. Codebase | [`security-codebase.yml`](.github/workflows/security-codebase.yml) | every push and PR, plus nightly for new CVEs | `contents: read`, `security-events: write`, `actions: read`, `pull-requests: read` |
 | 2. Artifact | [`security-artifact.yml`](.github/workflows/security-artifact.yml) | after build or release, before deploy | `contents: read`, `packages: write`, `security-events: write`, `id-token: write`, `attestations: write` |
@@ -88,7 +88,7 @@ The security pipelines are grouped into **four workflows by when they run**, sin
 
 Each pipeline is one job, switched on with an input (a boolean, or a path or URL that is empty by default), so a repo only runs what applies to it. Findings that support SARIF go to the repo's **Security → Code scanning** tab.
 
-### Stage 1: Codebase (`security-codebase.yml`)
+### Workflow 1: Codebase (`security-codebase.yml`)
 
 | Pipeline | Job | Default tool | Turn on with | Other tools |
 |---|---|---|---|---|
@@ -104,7 +104,7 @@ Each pipeline is one job, switched on with an input (a boolean, or a path or URL
 | Kubernetes manifests | `k8s-manifests` | Kubescape | `k8s-manifests-path` | kube-score, Kubesec, Trivy misconfig, Polaris |
 | Threat model check | `threat-model` | file and changed-path check | `threat-model-path`, `architecture-paths` | OWASP Threat Dragon, pytm, Microsoft Threat Modeling Tool, IriusRisk |
 
-### Stage 2: Artifact (`security-artifact.yml`)
+### Workflow 2: Artifact (`security-artifact.yml`)
 
 | Pipeline | Job | Default tool | Turn on with | Other tools |
 |---|---|---|---|---|
@@ -118,7 +118,7 @@ Each pipeline is one job, switched on with an input (a boolean, or a path or URL
 
 The release policy gate (approvals, allowed branches) is not a job. It is the GitHub Environments and rulesets used by `deploy.yml`.
 
-### Stage 3: Dynamic (`security-dynamic.yml`)
+### Workflow 3: Dynamic (`security-dynamic.yml`)
 Runs against `target-url`. Point it only at staging or another environment you own, never at production or someone else's site.
 
 | Pipeline | Job | Default tool | Turn on with | Other tools |
@@ -134,7 +134,7 @@ Runs against `target-url`. Point it only at staging or another environment you o
 | AI: model file scan | `ai-model-scan` | ModelScan | `model-path` | Fickling, Protect AI Guardian |
 | AI: LLM output / data-leak eval | `ai-llm-output-eval` | promptfoo eval | `llm-eval-config` | Giskard, DeepEval, Azure AI evaluations |
 
-### Stage 4: Runtime (`security-runtime.yml`)
+### Workflow 4: Runtime (`security-runtime.yml`)
 
 | Pipeline | Job | Default tool | Turn on with | Other tools |
 |---|---|---|---|---|
@@ -150,7 +150,7 @@ Runs against `target-url`. Point it only at staging or another environment you o
 
 Admission control and runtime detection run inside the cluster. CI can only test and validate their policies and rules before you roll them out.
 
-### How the stages chain
+### How the four workflows chain
 ```
 push / PR ──► ci ─┬─► deploy dev ─► deploy staging ─► security-dynamic ─► deploy prod
                   │

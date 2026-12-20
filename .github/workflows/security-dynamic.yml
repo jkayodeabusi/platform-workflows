@@ -1,4 +1,4 @@
-# Security stage 3 of 4: the running app. Runs after deploy to staging,
+# Security workflow 3 of 4: the dynamic group (the running app). Runs after deploy to staging,
 # against target-url. Never point it at production or at a site you do not own.
 #
 # Pipeline                   Default tool             Other tools

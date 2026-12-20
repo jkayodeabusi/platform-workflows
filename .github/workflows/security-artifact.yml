@@ -1,4 +1,4 @@
-# Security stage 2 of 4: the built artifact. Runs after the build or release,
+# Security workflow 2 of 4: the artifact group (the built image or package). Runs after the build or release,
 # before deploy. Scans, documents, signs and gates what will ship.
 #
 # Pipeline                 Default tool              Other tools

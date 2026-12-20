@@ -1,4 +1,4 @@
-# Security stage 4 of 4: runtime and operations. Runs on a schedule
+# Security workflow 4 of 4: the runtime group (what is deployed). Runs on a schedule
 # (nightly or weekly) against what is already deployed.
 # Drift detection lives in terraform.yml (mode: drift).
 #

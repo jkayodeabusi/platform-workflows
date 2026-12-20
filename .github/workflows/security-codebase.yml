@@ -1,4 +1,4 @@
-# Security stage 1 of 4: the codebase. Runs on every push and pull request.
+# Security workflow 1 of 4: the codebase group. Runs on every push and pull request.
 # Static checks on source, dependencies, IaC and design files. Nothing is deployed.
 #
 # Pipeline              Default tool        Other tools
